@@ -564,6 +564,7 @@ bool RazerController::SupportsWave()
         \*-----------------------------------------------------*/
         case RAZER_BASE_STATION_CHROMA_PID:
         case RAZER_BASE_STATION_V2_CHROMA_PID:
+        case RAZER_BASE_STATION_V3_CHROMA_PID:
         case RAZER_CHARGING_PAD_CHROMA_PID:
         case RAZER_CHROMA_ADDRESSABLE_RGB_CONTROLLER_PID:
         case RAZER_CHROMA_MUG_PID:
