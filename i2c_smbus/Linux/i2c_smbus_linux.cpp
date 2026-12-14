@@ -175,29 +175,50 @@ bool i2c_smbus_linux_detect()
                         path[sizeof(path) - 1] = '\0';
                         free(ptr);
 
-                        /*-------------------------------------------------------------*\
-                        | Truncate at last '/' to get the parent PCI device directory.  |
-                        | For AMDGPU i2c buses the realpath resolves to something like: |
-                        |   /sys/devices/pci.../0000:03:00.0/i2c-4                      |
-                        | The parent (0000:03:00.0) contains vendor/device/subsystem    |
-                        | files. Using /..' traversal is unreliable in sysfs; directly  |
-                        | truncating the path is correct and portable.                  |
-                        \*-------------------------------------------------------------*/
-                        char* last_slash = strrchr(path, '/');
-                        if(last_slash == NULL || last_slash == path)
-                            continue;
-                        *last_slash = '\0';
+                        /*-----------------------------------------------------*\
+                        | Walk up sysfs to the nearest PCI device.              |
+                        | Some I2C adapters sit below an intermediate device.    |
+                        \*-----------------------------------------------------*/
+                        while(true)
+                        {
+                            char pci_vendor_path[PATH_MAX];
+                            char pci_device_path[PATH_MAX];
+
+                            snprintf(pci_vendor_path, sizeof(pci_vendor_path), "%s/vendor", path);
+                            snprintf(pci_device_path, sizeof(pci_device_path), "%s/device", path);
+
+                            if(access(pci_vendor_path, R_OK) == 0 && access(pci_device_path, R_OK) == 0)
+                            {
+                                break;
+                            }
+
+                            char* last_slash = strrchr(path, '/');
+
+                            if(last_slash == NULL || last_slash == path)
+                            {
+                                path[0] = '\0';
+                                break;
+                            }
+
+                            *last_slash = '\0';
+                        }
+
+                        if(path[0] == '\0')
+                        {
+                            LOG_INFO("[i2c_smbus_linux] No PCI ancestor for %s; registering without PCI IDs", ent->d_name);
+                        }
                     }
                     else
                     {
                         strncat(path, "/device", sizeof(path) - strlen(path) - 1);
                         path[sizeof(path) - 1] = '\0';
                     }
+                    const bool has_pci_ancestor = (path[0] != '\0');
                     ptr = path + strlen(path);
 
                     // Get PCI Vendor
                     strcpy(ptr, "/vendor");
-                    test_fd = open(path, O_RDONLY);
+                    test_fd = has_pci_ancestor ? open(path, O_RDONLY) : -1;
                     if (test_fd >= 0)
                     {
                         memset(buff, 0x00, sizeof(buff));
@@ -217,7 +238,7 @@ bool i2c_smbus_linux_detect()
 
                     // Get PCI Device
                     strcpy(ptr, "/device");
-                    test_fd = open(path, O_RDONLY);
+                    test_fd = has_pci_ancestor ? open(path, O_RDONLY) : -1;
                     if (test_fd >= 0)
                     {
                         memset(buff, 0x00, sizeof(buff));
@@ -237,7 +258,7 @@ bool i2c_smbus_linux_detect()
 
                     // Get PCI Subsystem Vendor
                     strcpy(ptr, "/subsystem_vendor");
-                    test_fd = open(path, O_RDONLY);
+                    test_fd = has_pci_ancestor ? open(path, O_RDONLY) : -1;
                     if (test_fd >= 0)
                     {
                         memset(buff, 0x00, sizeof(buff));
@@ -257,7 +278,7 @@ bool i2c_smbus_linux_detect()
 
                     // Get PCI Subsystem Device
                     strcpy(ptr, "/subsystem_device");
-                    test_fd = open(path, O_RDONLY);
+                    test_fd = has_pci_ancestor ? open(path, O_RDONLY) : -1;
                     if(test_fd >= 0)
                     {
                         memset(buff, 0x00, sizeof(buff));

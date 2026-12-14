@@ -350,9 +350,11 @@ static const mystic_light_185_config board_configs[] =
     { 0x0076, 0,  0,  0, 2, &zones_set13, MSIMotherboard185Controller::DIRECT_MODE_PER_LED,     0 },    // MAG X670E TOMAHAWK WIFI (Common PID)
     { 0x7E16, 0,  0,  0, 2, &zones_set13, MSIMotherboard185Controller::DIRECT_MODE_PER_LED,     0 },    // X670E GAMING PLUS WIFI
     { 0x7E24, 0,  0,  0, 2, &zones_set13, MSIMotherboard185Controller::DIRECT_MODE_PER_LED,     0 },    // B650M GAMING PLUS WIFI
+    { 0x7E25, 1,  0,  0, 1, &zones_set10, MSIMotherboard185Controller::DIRECT_MODE_PER_LED,     0 },    // MAG Z790 TOMAHAWK MAX WIFI
     { 0x7E26, 0,  0,  0, 2, &zones_set13, MSIMotherboard185Controller::DIRECT_MODE_PER_LED,     0 },    // B650 GAMING PLUS WIFI
     { 0x7E27, 0,  0,  0, 2, &zones_set13, MSIMotherboard185Controller::DIRECT_MODE_PER_LED,     0 },    // PRO B650M-P
     { 0x7E28, 6,  0,  0, 2, &zones_set21, MSIMotherboard185Controller::DIRECT_MODE_ZONE_BASED,  0 },    // MSI PRO A620M-B (MS-7E28)
+    { 0x7E30, 0,  0,  0, 2, &zones_set13, MSIMotherboard185Controller::DIRECT_MODE_PER_LED,     0 },    // B650M GAMING WIFI (MS-7E30)
 };
 
 FeaturePacket_185 enable_per_led_msg;
@@ -424,36 +426,36 @@ MSIMotherboard185Controller::MSIMotherboard185Controller(hid_device* handle, con
     }
 
     /*-----------------------------------------------------*\
-    | If the firmware version is below the minimum, set     |
-    | invalid version flag and return                       |
-    \*-----------------------------------------------------*/
-    if(version_APROM_val < board_config->minimum_firmware_version)
-    {
-        version_invalid = true;
-        return;
-    }
-
-    /*-----------------------------------------------------*\
     | Fill in the number of each zone type based on the     |
     | board configuration                                   |
     \*-----------------------------------------------------*/
     if(board_config != nullptr)
     {
-        numof_onboard_leds = board_config->numof_onboard_leds;
-        numof_pipe1_leds   = board_config->numof_pipe1_leds;
-        numof_pipe2_leds   = board_config->numof_pipe2_leds;
-        numof_JRGBs        = board_config->numof_JRGBs;
-        supported_zones    = board_config->supported_zones;
-        per_led_mode       = board_config->per_led_mode;
+        /*-------------------------------------------------*\
+        | If the firmware version is below the minimum, set |
+        | invalid version flag and return                   |
+        \*-------------------------------------------------*/
+        if(version_APROM_val < board_config->minimum_firmware_version)
+        {
+            version_invalid = true;
+            return;
+        }
+
+        numof_onboard_leds  = board_config->numof_onboard_leds;
+        numof_pipe1_leds    = board_config->numof_pipe1_leds;
+        numof_pipe2_leds    = board_config->numof_pipe2_leds;
+        numof_JRGBs         = board_config->numof_JRGBs;
+        supported_zones     = board_config->supported_zones;
+        per_led_mode        = board_config->per_led_mode;
     }
     else
     {
-        numof_onboard_leds = 6;
-        numof_pipe1_leds   = 1;
-        numof_pipe2_leds   = 1;
-        numof_JRGBs        = 2;
-        supported_zones    = &all_zones;
-        per_led_mode       = DIRECT_MODE_DISABLED;
+        numof_onboard_leds  = 6;
+        numof_pipe1_leds    = 1;
+        numof_pipe2_leds    = 1;
+        numof_JRGBs         = 2;
+        supported_zones     = &all_zones;
+        per_led_mode        = DIRECT_MODE_DISABLED;
     }
 
     /*-----------------------------------------------------*\

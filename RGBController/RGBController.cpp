@@ -17,6 +17,11 @@
 #include "StringUtils.h"
 
 /*---------------------------------------------------------*\
+| Upper bound for WaitForDeviceUpdate(), in milliseconds    |
+\*---------------------------------------------------------*/
+#define DEVICE_UPDATE_WAIT_TIMEOUT_MS   60000
+
+/*---------------------------------------------------------*\
 | Macros for copying data fields from set descriptor buffer |
 | while ensuring we don't access out of bounds              |
 \*---------------------------------------------------------*/
@@ -91,6 +96,9 @@ RGBController::RGBController()
     /*-----------------------------------------------------*\
     | Initialize device thread                              |
     \*-----------------------------------------------------*/
+    CallFlag_UpdateLEDs = false;
+    CallFlag_UpdateMode = false;
+    DeviceCallActive    = false;
     DeviceThreadRunning = true;
     DeviceCallThread    = new std::thread(&RGBController::DeviceCallThreadFunction, this);
 }
@@ -1706,7 +1714,9 @@ void RGBController::SetDeviceSpecificConfiguration(nlohmann::json configuration_
 
     configuration = configuration_string_json.dump();
 
+    DeviceMutex.lock();
     DeviceUpdateDeviceSpecificConfiguration();
+    DeviceMutex.unlock();
 
     AccessMutex.unlock();
 
@@ -1808,7 +1818,9 @@ void RGBController::SetDeviceSpecificZoneConfiguration(int zone, nlohmann::json 
 
     configuration = configuration_string_json.dump();
 
+    DeviceMutex.lock();
     DeviceUpdateDeviceSpecificZoneConfiguration(zone);
+    DeviceMutex.unlock();
 
     AccessMutex.unlock();
 
@@ -1990,6 +2002,27 @@ void RGBController::Shutdown()
     SignalCallsDone.wait(wait_lock, [this]{ return SignalCalls == 0; });
 }
 
+void RGBController::WaitForDeviceUpdate()
+{
+    /*-----------------------------------------------------*\
+    | Wait until the device thread has no queued updates    |
+    | left to write and is not writing to the device.       |
+    | Bounded so that an update which can never complete    |
+    | cannot hang shutdown forever.                         |
+    \*-----------------------------------------------------*/
+    std::unique_lock<std::mutex> wait_lock(DeviceCallMutex);
+
+    bool update_complete = DeviceCallDone.wait_for(wait_lock, std::chrono::milliseconds(DEVICE_UPDATE_WAIT_TIMEOUT_MS), [this]
+    {
+        return(!CallFlag_UpdateLEDs.load() && !CallFlag_UpdateMode.load() && !DeviceCallActive);
+    });
+
+    if(!update_complete)
+    {
+        LOG_WARNING("[RGBController] %s: Timed out waiting for pending device updates", name.c_str());
+    }
+}
+
 void RGBController::UpdateLEDs()
 {
     CallFlag_UpdateLEDs = true;
@@ -2000,7 +2033,9 @@ void RGBController::UpdateLEDs()
 void RGBController::UpdateZoneLEDs(int zone)
 {
     AccessMutex.lock_shared();
+    DeviceMutex.lock();
     DeviceUpdateZoneLEDs(zone);
+    DeviceMutex.unlock();
     AccessMutex.unlock_shared();
 
     SignalUpdate(RGBCONTROLLER_UPDATE_REASON_UPDATELEDS);
@@ -2009,7 +2044,9 @@ void RGBController::UpdateZoneLEDs(int zone)
 void RGBController::UpdateSingleLED(int led)
 {
     AccessMutex.lock_shared();
+    DeviceMutex.lock();
     DeviceUpdateSingleLED(led);
+    DeviceMutex.unlock();
     AccessMutex.unlock_shared();
 
     SignalUpdate(RGBCONTROLLER_UPDATE_REASON_UPDATELEDS);
@@ -2025,7 +2062,9 @@ void RGBController::UpdateMode()
 void RGBController::UpdateZoneMode(int zone)
 {
     AccessMutex.lock_shared();
+    DeviceMutex.lock();
     DeviceUpdateZoneMode(zone);
+    DeviceMutex.unlock();
     AccessMutex.unlock_shared();
 
     SignalUpdate(RGBCONTROLLER_UPDATE_REASON_UPDATEMODE);
@@ -2034,7 +2073,9 @@ void RGBController::UpdateZoneMode(int zone)
 void RGBController::SaveMode()
 {
     AccessMutex.lock_shared();
+    DeviceMutex.lock();
     DeviceSaveMode();
+    DeviceMutex.unlock();
     AccessMutex.unlock_shared();
 
     SignalUpdate(RGBCONTROLLER_UPDATE_REASON_SAVEMODE);
@@ -2042,41 +2083,67 @@ void RGBController::SaveMode()
 
 void RGBController::DeviceCallThreadFunction()
 {
-    CallFlag_UpdateLEDs = false;
-    CallFlag_UpdateMode = false;
-
     while(DeviceThreadRunning.load() == true)
     {
-        if(CallFlag_UpdateMode.load() == true)
+        /*-------------------------------------------------*\
+        | Snapshot both flags at the same time to prevent   |
+        | scenario where an UpdateMode->UpdateLEDs sequence |
+        | is inadvertently executed out of order, which can |
+        | lead to the LED color being dropped.              |
+        \*-------------------------------------------------*/
+        bool update_mode = CallFlag_UpdateMode.load();
+        bool update_leds = CallFlag_UpdateLEDs.load();
+
+        /*-------------------------------------------------*\
+        | Mark the device thread busy before starting the   |
+        | queued updates so that WaitForDeviceUpdate()      |
+        | cannot return while a write is in progress.       |
+        \*-------------------------------------------------*/
+        if(update_mode || update_leds)
+        {
+            DeviceCallMutex.lock();
+            DeviceCallActive = true;
+            DeviceCallMutex.unlock();
+        }
+
+        if(update_mode == true)
         {
             if(flags & CONTROLLER_FLAG_RESET_BEFORE_UPDATE)
             {
                 AccessMutex.lock_shared();
                 CallFlag_UpdateMode = false;
+                DeviceMutex.lock();
                 DeviceUpdateMode();
+                DeviceMutex.unlock();
                 AccessMutex.unlock_shared();
             }
             else
             {
                 AccessMutex.lock_shared();
+                DeviceMutex.lock();
                 DeviceUpdateMode();
+                DeviceMutex.unlock();
                 CallFlag_UpdateMode = false;
                 AccessMutex.unlock_shared();
             }
         }
-        if(CallFlag_UpdateLEDs.load() == true)
+        if(update_leds == true)
         {
             if(flags & CONTROLLER_FLAG_RESET_BEFORE_UPDATE)
             {
                 AccessMutex.lock_shared();
                 CallFlag_UpdateLEDs = false;
+                DeviceMutex.lock();
                 DeviceUpdateLEDs();
+                DeviceMutex.unlock();
                 AccessMutex.unlock_shared();
             }
             else
             {
                 AccessMutex.lock_shared();
+                DeviceMutex.lock();
                 DeviceUpdateLEDs();
+                DeviceMutex.unlock();
                 CallFlag_UpdateLEDs = false;
                 AccessMutex.unlock_shared();
             }
@@ -2084,6 +2151,19 @@ void RGBController::DeviceCallThreadFunction()
         else
         {
            std::this_thread::sleep_for(1ms);
+        }
+
+        /*-------------------------------------------------*\
+        | Mark the device thread idle once the queued       |
+        | updates are written and wake any waiter           |
+        \*-------------------------------------------------*/
+        if(update_mode || update_leds)
+        {
+            DeviceCallMutex.lock();
+            DeviceCallActive = false;
+            DeviceCallMutex.unlock();
+
+            DeviceCallDone.notify_all();
         }
     }
 }
@@ -2181,7 +2261,9 @@ void RGBController::ConfigureZone(int zone_idx, zone new_zone)
         zones[zone_idx].flags          &= ~ZONE_FLAG_MANUALLY_CONFIGURED_DEVICE_SPECIFIC;
     }
 
+    DeviceMutex.lock();
     DeviceConfigureZone(zone_idx);
+    DeviceMutex.unlock();
 
     AccessMutex.unlock();
 
@@ -2228,7 +2310,9 @@ void RGBController::ConfigureDevice(controller_flags new_flags, std::string new_
         flags |= (new_flags & CONTROLLER_FLAG_MANUALLY_CONFIGURED_DEVICE_SPECIFIC);
     }
 
+    DeviceMutex.lock();
     DeviceConfigureDevice();
+    DeviceMutex.unlock();
 
     AccessMutex.unlock();
 
@@ -4738,10 +4822,11 @@ bool RGBController::SetModeValuesFromMode(mode& destination, mode& source)
     | Validate source mode before updating destination      |
     \*-----------------------------------------------------*/
     if((destination.name == source.name)
-    && (destination.brightness_max == source.brightness_max)
-    && (destination.brightness_min == source.brightness_min)
-    && (((destination.brightness_max >= destination.brightness_min) && (source.brightness >= destination.brightness_min) && (source.brightness <= destination.brightness_max))
-     || ((destination.brightness_max <= destination.brightness_min) && (source.brightness <= destination.brightness_min) && (source.brightness >= destination.brightness_max)))
+    && (((destination.flags & MODE_FLAG_HAS_BRIGHTNESS) == 0)
+     || ((destination.brightness_max == source.brightness_max)
+      && (destination.brightness_min == source.brightness_min)
+      && (((destination.brightness_max >= destination.brightness_min) && (source.brightness >= destination.brightness_min) && (source.brightness <= destination.brightness_max))
+       || ((destination.brightness_max <= destination.brightness_min) && (source.brightness <= destination.brightness_min) && (source.brightness >= destination.brightness_max)))))
     && ((((destination.flags & (MODE_FLAG_HAS_PER_LED_COLOR | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_RANDOM_COLOR)) == 0) && (source.color_mode == MODE_COLORS_NONE))
      || ((destination.flags & MODE_FLAG_HAS_PER_LED_COLOR)                                                                           && (source.color_mode == MODE_COLORS_PER_LED))
      || ((destination.flags & MODE_FLAG_HAS_MODE_SPECIFIC_COLOR)                                                                     && (source.color_mode == MODE_COLORS_MODE_SPECIFIC))
@@ -4755,16 +4840,29 @@ bool RGBController::SetModeValuesFromMode(mode& destination, mode& source)
      || ((destination.flags & MODE_FLAG_HAS_DIRECTION_HV)                                                                    && ((source.direction == MODE_DIRECTION_HORIZONTAL) || (source.direction == MODE_DIRECTION_VERTICAL)))
      || ((destination.flags & MODE_FLAG_HAS_DIRECTION_LR)                                                                    && ((source.direction == MODE_DIRECTION_LEFT)       || (source.direction == MODE_DIRECTION_RIGHT)))
      || ((destination.flags & MODE_FLAG_HAS_DIRECTION_UD)                                                                    && ((source.direction == MODE_DIRECTION_UP)         || (source.direction == MODE_DIRECTION_DOWN))))
-    && (destination.speed_max == source.speed_max)
-    && (destination.speed_min == source.speed_min)
-    && (((destination.speed_max >= destination.speed_min) && (source.speed >= destination.speed_min) && (source.speed <= destination.speed_max))
-     || ((destination.speed_max <= destination.speed_min) && (source.speed <= destination.speed_min) && (source.speed >= destination.speed_max))))
+    && (((destination.flags & MODE_FLAG_HAS_SPEED) == 0)
+     || ((destination.speed_max == source.speed_max)
+      && (destination.speed_min == source.speed_min)
+      && (((destination.speed_max >= destination.speed_min) && (source.speed >= destination.speed_min) && (source.speed <= destination.speed_max))
+       || ((destination.speed_max <= destination.speed_min) && (source.speed <= destination.speed_min) && (source.speed >= destination.speed_max))))))
     {
-        destination.brightness  = source.brightness;
-        destination.color_mode  = source.color_mode;
-        destination.colors      = source.colors;
-        destination.direction   = source.direction;
-        destination.speed       = source.speed;
+        destination.color_mode      = source.color_mode;
+        destination.colors          = source.colors;
+
+        if(destination.flags & (MODE_FLAG_HAS_DIRECTION_HV | MODE_FLAG_HAS_DIRECTION_LR | MODE_FLAG_HAS_DIRECTION_UD))
+        {
+            destination.direction   = source.direction;
+        }
+
+        if(destination.flags & MODE_FLAG_HAS_BRIGHTNESS)
+        {
+            destination.brightness  = source.brightness;
+        }
+
+        if(destination.flags & MODE_FLAG_HAS_SPEED)
+        {
+            destination.speed       = source.speed;
+        }
 
         return(true);
     }

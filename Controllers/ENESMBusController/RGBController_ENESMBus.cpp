@@ -57,6 +57,11 @@ RGBController_ENESMBus::RGBController_ENESMBus(ENESMBusController * controller_p
     location                    = controller->GetLocation();
     type                        = controller->GetType();
 
+    if(type == DEVICE_TYPE_DRAM)
+    {
+        flags |= CONTROLLER_FLAG_MANUALLY_CONFIGURABLE_NAME;
+    }
+
     if((version.find("DIMM_LED") != std::string::npos) || (version.find("AUDA") != std::string::npos) )
     {
         vendor                  = "ENE";
@@ -291,7 +296,7 @@ int RGBController_ENESMBus::GetDeviceMode()
 
 void RGBController_ENESMBus::DeviceUpdateLEDs()
 {
-    if(GetActiveMode() == 0)
+    if(active_mode == 0)
     {
         controller->SetAllColorsDirect(&colors[0]);
     }
@@ -312,7 +317,7 @@ void RGBController_ENESMBus::DeviceUpdateZoneLEDs(int zone)
         unsigned char grn   = RGBGetGValue(color);
         unsigned char blu   = RGBGetBValue(color);
 
-        if(GetActiveMode() == 0)
+        if(active_mode == 0)
         {
             controller->SetLEDColorDirect(led, red, grn, blu);
         }
@@ -330,7 +335,7 @@ void RGBController_ENESMBus::DeviceUpdateSingleLED(int led)
     unsigned char grn = RGBGetGValue(color);
     unsigned char blu = RGBGetBValue(color);
 
-    if(GetActiveMode() == 0)
+    if(active_mode == 0)
     {
         controller->SetLEDColorDirect(led, red, grn, blu);
     }

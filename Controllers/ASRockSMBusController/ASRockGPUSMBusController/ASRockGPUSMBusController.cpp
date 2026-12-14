@@ -26,7 +26,6 @@ ASRockGPUSMBusController::ASRockGPUSMBusController(i2c_smbus_interface* bus, asr
     this->num_channels = 0;
 
     memset(enabled_channels, 0, sizeof(enabled_channels));
-    memset(led_counts, 0, sizeof(led_counts));
 }
 
 ASRockGPUSMBusController::~ASRockGPUSMBusController()
@@ -149,7 +148,6 @@ bool ASRockGPUSMBusController::DetectChannels()
         if(channel_bits & (1 << i))
         {
             enabled_channels[num_channels] = i;
-            led_counts[num_channels]       = response[4 + i];
 
             const char* name = "Unknown";
             if(i == ASROCK_GPU_CHANNEL_ARGB_HEADER)
@@ -177,23 +175,67 @@ bool ASRockGPUSMBusController::DetectChannels()
 void ASRockGPUSMBusController::SetChannelColor(uint8_t channel_idx, uint8_t red, uint8_t green, uint8_t blue)
 {
     /*-----------------------------------------------------*\
-    | SignalRGB color packet                               |
-    | Command 0x10, subcommand is the channel index        |
+    | Static is the only mode that sets the color of a      |
+    | single channel, the Direct mode is applied to all     |
+    | channels                                              |
+    \*-----------------------------------------------------*/
+    SetChannelMode(channel_idx, ASROCK_GPU_MODE_STATIC, ASROCK_GPU_SPEED_DEFAULT, ASROCK_GPU_BRIGHTNESS_DEFAULT, red, green, blue);
+}
+
+void ASRockGPUSMBusController::SetAllChannelsColor(uint8_t red, uint8_t green, uint8_t blue)
+{
+    /*-----------------------------------------------------*\
+    | The Direct mode sets every channel to this color and  |
+    | the MCU outputs it while handling the packet, so it   |
+    | doesn't flicker, the channel byte is ignored          |
+    \*-----------------------------------------------------*/
+    SetChannelMode(enabled_channels[0], ASROCK_GPU_MODE_DIRECT, ASROCK_GPU_SPEED_DEFAULT, ASROCK_GPU_BRIGHTNESS_DEFAULT, red, green, blue);
+}
+
+void ASRockGPUSMBusController::SetChannelMode(uint8_t channel_idx, uint8_t mode, uint8_t speed, uint8_t brightness, uint8_t red, uint8_t green, uint8_t blue)
+{
+    /*-----------------------------------------------------*\
+    | Command 0x10 sets configuration for specified channel |
     \*-----------------------------------------------------*/
     uint8_t data[8] =
     {
-        0x01,  // Mode: direct/static
+        mode,
         red,
         green,
         blue,
-        0x80,  // Brightness
-        0xFF,  // Effect speed
-        0x00,  // Effect direction
-        0x1A   // Unknown constant
+        speed,
+        brightness,
+        0x00,
+        0x1A
     };
 
     if(!WriteBlock(0x10, channel_idx, data, sizeof(data)))
     {
-        LOG_WARNING("[ASRock GPU] Failed to set color for channel %d", channel_idx);
+        LOG_WARNING("[ASRock GPU] Failed to set mode for channel %d", channel_idx);
+    }
+
+    /*-----------------------------------------------------*\
+    | Give the MCU time to handle the packet, writes fail   |
+    | until it is done, the Direct mode outputs all LEDs    |
+    | first (about 19 ms)                                   |
+    \*-----------------------------------------------------*/
+    if(mode == ASROCK_GPU_MODE_DIRECT)
+    {
+        std::this_thread::sleep_for(20ms);
+    }
+    else
+    {
+        std::this_thread::sleep_for(5ms);
+    }
+}
+
+void ASRockGPUSMBusController::SaveConfig()
+{
+    /*-----------------------------------------------------*\
+    | Command 0x12 commits configuration to flash           |
+    \*-----------------------------------------------------*/
+    if(!WriteBlock(0x12, 0x00, nullptr, 0))
+    {
+        LOG_WARNING("[ASRock GPU] Failed to save configuration to flash");
     }
 }

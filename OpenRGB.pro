@@ -18,6 +18,7 @@ CONFIG +=   c++17                                                               
             lrelease                                                                            \
             embed_translations                                                                  \
             silent                                                                              \
+            precompile_header                                                                   \
 
 greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 
@@ -25,8 +26,8 @@ greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 # Application Configuration                                                                     #
 #-----------------------------------------------------------------------------------------------#
 MAJOR       = 1
-MINOR       = 0
-SUFFIX      =
+MINOR       = 1
+SUFFIX      = git
 
 SHORTHASH   = $$system("git rev-parse --short=7 HEAD")
 LASTTAG     = "release_"$$MAJOR"."$$MINOR
@@ -273,6 +274,9 @@ SOURCES +=                                                                      
     RGBController/RGBController_Network.cpp                                                     \
     RGBController/RGBController_Virtual.cpp                                                     \
 
+PRECOMPILED_HEADER +=                                                                           \
+    precompiled_header.h                                                                        \
+
 RESOURCES +=                                                                                    \
     qt/resources.qrc                                                                            \
 
@@ -310,6 +314,7 @@ TRANSLATIONS +=                                                                 
     qt/i18n/OpenRGB_es_ES.ts                                                                    \
     qt/i18n/OpenRGB_fr_FR.ts                                                                    \
     qt/i18n/OpenRGB_hr_HR.ts                                                                    \
+    qt/i18n/OpenRGB_hu_HU.ts                                                                    \
     qt/i18n/OpenRGB_it_IT.ts                                                                    \
     qt/i18n/OpenRGB_ja_JP.ts                                                                    \
     qt/i18n/OpenRGB_ko_KR.ts                                                                    \

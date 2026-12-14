@@ -61,7 +61,6 @@ public:
 
     static bool IsMinimizeOnClose();
 
-    void SetDialogMessage(PLogMessage msg);
     void SetLanguage(std::string locale);
 
 signals:
@@ -126,8 +125,6 @@ private:
     QAction *                       trayActionRescan;
     QAction *                       trayActionExit;
 
-    QString                         dialog_message;
-
     /*-----------------------------------------------------*\
     | User interface                                        |
     \*-----------------------------------------------------*/
@@ -154,6 +151,7 @@ private:
     void ShowHideDevicesList();
     void closeEvent(QCloseEvent *event) override;
     bool SelectConfigProfile(const std::string name);
+    void MigrateLegacySettings();
 
     void SetDetectionViewState(bool detection_showing);
     void SaveProfile();
@@ -188,7 +186,7 @@ private slots:
     void onSettingsUpdated();
     void on_SetAllDevices(unsigned char red, unsigned char green, unsigned char blue);
     void on_ShowHide();
-    void onShowDialogMessage();
+    void onShowDialogMessage(QString message);
     void on_ReShow(QSystemTrayIcon::ActivationReason reason);
     void on_ProfileSelected();
     void on_ProfileBox_currentIndexChanged(int index);
