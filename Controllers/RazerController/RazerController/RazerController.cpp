@@ -98,6 +98,7 @@ RazerController::RazerController(hid_device* dev_handle, hid_device* dev_argb_ha
         case RAZER_BASILISK_V4_PRO_WIRELESS_PID:
         case RAZER_BASE_STATION_CHROMA_PID:
         case RAZER_BASE_STATION_V2_CHROMA_PID:
+        case RAZER_BASE_STATION_V3_CHROMA_PID:
         case RAZER_BLADE_14_2022_PID:
         case RAZER_BLADE_14_2023_PID:
         case RAZER_BLADE_15_2022_PID:
@@ -616,6 +617,7 @@ bool RazerController::SupportsWave()
         \*-----------------------------------------------------*/
         case RAZER_BASE_STATION_CHROMA_PID:
         case RAZER_BASE_STATION_V2_CHROMA_PID:
+        case RAZER_BASE_STATION_V3_CHROMA_PID:
         case RAZER_CHARGING_PAD_CHROMA_PID:
         case RAZER_CHROMA_ADDRESSABLE_RGB_CONTROLLER_PID:
         case RAZER_CHROMA_MUG_PID:

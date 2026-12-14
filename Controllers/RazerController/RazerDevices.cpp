@@ -8964,6 +8964,41 @@ static const razer_device base_station_v2_device =
 };
 
 /*-------------------------------------------------------------*\
+|  Razer Base Station V3 Chroma                                 |
+|                                                               |
+|  Zone "LED Strip"                                             |
+|       Linear                                                  |
+|       12 LEDs (12-zone vertical strip)                        |
+\*-------------------------------------------------------------*/
+static const razer_zone base_station_v3_zone =
+{
+    "LED Strip",
+    ZONE_TYPE_LINEAR,
+    1,
+    12
+};
+
+static const razer_device base_station_v3_device =
+{
+    "Razer Base Station V3 Chroma",
+    RAZER_BASE_STATION_V3_CHROMA_PID,
+    DEVICE_TYPE_HEADSET_STAND,
+    RAZER_MATRIX_TYPE_EXTENDED,
+    0x1F,
+    1,
+    12,
+    {
+        &base_station_v3_zone,
+        NULL,
+        NULL,
+        NULL,
+        NULL,
+        NULL
+    },
+    NULL
+};
+
+/*-------------------------------------------------------------*\
 |  Razer Laptop Stand Chroma 1532:0F0D                          |
 |                                                               |
 |  Zone "LED Strip"                                             |
@@ -9655,6 +9690,7 @@ const razer_device* razer_device_list[] =
 \*-----------------------------------------------------------------*/
     &base_station_device,
     &base_station_v2_device,
+    &base_station_v3_device,
     &mouse_bungee_device,
     &charging_pad_chroma_device,
     &chromaargb_device,

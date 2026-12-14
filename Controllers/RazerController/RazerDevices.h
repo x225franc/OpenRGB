@@ -253,6 +253,7 @@
 \*-----------------------------------------------------*/
 #define RAZER_BASE_STATION_CHROMA_PID                   0x0F08
 #define RAZER_BASE_STATION_V2_CHROMA_PID                0x0F20
+#define RAZER_BASE_STATION_V3_CHROMA_PID                0x0F6A
 #define RAZER_CHARGING_PAD_CHROMA_PID                   0x0F26
 #define RAZER_CHROMA_ADDRESSABLE_RGB_CONTROLLER_PID     0x0F1F
 #define RAZER_CHROMA_HDK_PID                            0x0F09
