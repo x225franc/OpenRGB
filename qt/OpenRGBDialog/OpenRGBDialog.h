@@ -196,6 +196,7 @@ private slots:
     void on_ButtonToggleDeviceView_clicked();
     void on_ButtonStopDetection_clicked();
     void on_ButtonRescan_clicked();
+    void on_TrayRescan_triggered();
     void on_ActionSaveProfile_triggered();
     void on_ActionSaveProfileAs_triggered();
     void on_MainTabBar_currentChanged(int);

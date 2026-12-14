@@ -414,7 +414,7 @@ OpenRGBDialog::OpenRGBDialog(QWidget *parent) : QMainWindow(parent), ui(new Ui::
     trayMenu->addAction(trayActionLightsOff);
 
     trayActionRescan = new QAction(tr("Rescan Devices"), this);
-    connect(trayActionRescan, SIGNAL(triggered()), this, SLOT(on_ButtonRescan_clicked()));
+    connect(trayActionRescan, SIGNAL(triggered()), this, SLOT(on_TrayRescan_triggered()));
     trayMenu->addAction(trayActionRescan);
 
     trayActionExit = new QAction(tr("Exit"), this );
@@ -2214,6 +2214,25 @@ void OpenRGBDialog::on_ButtonRescan_clicked()
     \*-----------------------------------------------------*/
     std::thread rescan_thread([](){ResourceManager::get()->RescanDevices();});
     rescan_thread.detach();
+}
+
+void OpenRGBDialog::on_TrayRescan_triggered()
+{
+    /*-----------------------------------------------------*    | Tray rescan also restarts the LightSync plugin        |
+    | transport (device identities are retained)            |
+    \*-----------------------------------------------------*/
+    on_ButtonRescan_clicked();
+
+    for(const OpenRGBPluginEntry& entry : plugin_manager->ActivePlugins)
+    {
+        if(entry.enabled && entry.loader && entry.info.Name == "LightSync")
+        {
+            if(QObject* instance = entry.loader->instance())
+            {
+                QMetaObject::invokeMethod(instance, "restartEngine", Qt::QueuedConnection);
+            }
+        }
+    }
 }
 
 void OpenRGBDialog::on_ActionSaveProfile_triggered()
